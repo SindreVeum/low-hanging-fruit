@@ -9,6 +9,21 @@ Everyone plays a mini game, the two cheapest fruit fight a best-of-three duel, t
 The first duel of the night starts with a lesson, and anyone new to duelling gets a warm-up where hits do not count.
 Everyone else bets on the duel. In groups of six or more, when three fruit are left, the blended player with the most right bets comes back, once. At midnight the game stops for the countdown.
 
+## Host controls
+
+Open `control.html` on another computer and type the room number from the TV. The first computer to connect gets control and everyone else is locked out,
+so do it before the guests arrive. While it is connected, players cannot start the night from their phone.
+
+- **Now:** start, pause (P), skip a screen (N), end a game early, restart it, cancel it without points, pick a duel's winner, undo the last result.
+- **Mini games:** choose what comes next or switch right away, and change how many games come before each duel.
+- **Players:** correct a score, let a bot play for a dead phone, knock out, bring back, remove.
+- **TV and the night:** mute, lower picture quality for a slow TV, reload the TV page, jump to the final, end the night.
+
+A night started from here has no sound until somebody presses OK on the TV remote once. Browsers insist on it.
+If a game crashes, the TV drops it by itself after a few seconds.
+To clear a host computer that is not yours, click its label at the bottom right of the TV lobby.
+Commands go through Realtime Database (`rooms/<code>/ctl`), the state shown on the page comes back in `rooms/<code>/adm`.
+
 ## Keys on the TV
 
 | Key | Does |

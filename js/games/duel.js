@@ -67,6 +67,8 @@ export class Duel {
     if (this.over || this.phase !== 'fight') return; w.wins++;
     if (w.wins < NEED) { this.phase = 'rest'; this.pt = 0; this.rw = w; l.hp = 0; if (!drown) { l.st = KO; l.ko = 0; } this.slow = 0.7; this.G.sfx('boom'); this.G.buzz(l.p, 300); this.G.buzz(w.p, 60); return; }
     this.phase = 'end'; this.over = 0.001; this.loser = l.p; this.winner = w.p; this.G.sfx('boom'); this.slow = drown ? 0 : 1.1; l.hp = 0; if (!drown) { this.lp = [{ s: -1, x: l.x, y: this.floor - 140, vx: w.dir * 130, vy: -560, r: 0, w: -w.dir * 1.6 }, { s: 1, x: l.x, y: this.floor - 110, vx: w.dir * 330, vy: -330, r: 0, w: w.dir * 2.4 }]; const c = FRUITS[l.p.fruit]; this.G.fx.burst(l.x, this.floor - 140, [c.c, c.l, c.d], 90, 1100); this.G.fx.splat(clamp(l.x + w.dir * 260, 200, 1700), 660, c.c, 1.9); } this.G.ui(w.p, { s: 'msg', big: 'You live', small: 'Wipe your sword.', good: 1 }); this.G.ui(l.p, { s: 'msg', big: 'You have been juiced', small: 'Report to the blender.' }); }
+  // The host decides. Same ending as a real win, so everything after it just carries on.
+  force(p) { const w = this.F.find((f) => f.p === p), l = this.F.find((f) => f.p !== p); if (!w || this.over) return; w.wins = NEED - 1; this.phase = 'fight'; this.stop = 0; this.kill(l, w); }
   halves(dt) { for (const q of this.lp) { q.vy += 1300 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.r += q.w * dt; if (q.y > this.floor - 40 && q.x > this.L && q.x < this.R) { q.y = this.floor - 40; q.vy *= -0.3; q.vx *= 0.7; q.w *= 0.5; } } }
   draw(g) {
     back(g);

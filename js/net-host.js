@@ -13,7 +13,7 @@ export class HostNet {
       if (meta && meta.host !== this.uid && Date.now() - meta.at < 43200000) continue;
       if (!(i === 0 && wanted && meta)) await set(ref(db, `rooms/${code}`), null);
       // a new epoch tells every phone that the TV (re)started and it should dial in again
-      await update(ref(db, `rooms/${code}`), { meta: { host: this.uid, at: serverTimestamp(), epoch: Date.now() }, rtc: null, in: null, out: null });
+      await update(ref(db, `rooms/${code}`), { meta: { host: this.uid, at: serverTimestamp(), epoch: Date.now() }, rtc: null, in: null, out: null, ctl: null, adm: null });
       this.code = code; break;
     }
     if (!this.code) throw new Error('No free room code');
@@ -83,7 +83,19 @@ export class HostNet {
     else if (p.mode === 'cloud') this.fallback(id, { [m.k]: s + ' '.repeat(p.tog = p.tog ? 0 : 1) });
   }
   connected(id) { const p = this.peers.get(id); return !!p && (p.r?.readyState === 'open' || (p.mode === 'cloud' && performance.now() - p.last < 9000)); }
-  kick(id) { this.send(id, { k: 'ui', ui: { s: 'kicked' } }); remove(ref(db, `rooms/${this.code}/players/${id}`)); }
+  kick(id) { this.ui(id, { s: 'kicked' }); remove(ref(db, `rooms/${this.code}/players/${id}`)); }
+  // The host's computer. Presence and commands come in through ctl/<uid>, the state it shows goes out through adm.
+  control(h) {
+    let off = 0; const seen = new Set(); onValue(ref(db, '.info/serverTimeOffset'), (s) => { off = s.val() || 0; });
+    onValue(ref(db, `rooms/${this.code}/ctl`), (s) => {
+      const v = s.val() || {}; h.onHere(Object.keys(v).filter((k) => v[k]?.on));
+      for (const [uid, c] of Object.entries(v)) for (const [k, m] of Object.entries(c?.q || {})) {
+        if (seen.has(k)) continue; seen.add(k); remove(ref(db, `rooms/${this.code}/ctl/${uid}/q/${k}`)).catch(() => {});
+        if (m && Date.now() + off - m.at < 15000) h.onCmd(uid, m, k); // a click made while the TV was away should not go off later
+      }
+    });
+  }
+  report(s) { set(ref(db, `rooms/${this.code}/adm`), s).catch(() => {}); }
   async crown(rec) { try { await push(ref(db, 'hall'), { ...rec, at: serverTimestamp() }); } catch (e) { console.warn('hall', e); } }
   async hall() { try { const { query, limitToLast, orderByChild } = await import('./firebase.js'); const out = []; (await get(query(ref(db, 'hall'), orderByChild('at'), limitToLast(5)))).forEach((c) => { out.unshift(c.val()); }); return out; } catch { return []; } }
 }

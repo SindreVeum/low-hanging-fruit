@@ -13,20 +13,20 @@ const Q = new URLSearchParams(location.search), GAMES = [PullOut, Clap, SizeMatt
 const FAST = Q.has('fast'), SPEED = clamp(+(Q.get('speed') || 1), 1, 20);
 const cv = document.getElementById('c'), g = cv.getContext('2d', { alpha: false });
 const KEY = 'lhf-night', LEN = ['quick', 'normal', 'long'];
-const S = { players: [], scene: null, started: false, len: 1, code: null, status: 'Opening the shop…', bag: [], out: 0, pause: false, gate: true, wipe: 0, cap: null, mid: null, hall: [] };
+const S = { players: [], scene: null, started: false, len: 1, code: null, status: 'Opening the shop…', bag: [], out: 0, pause: false, gate: true, wipe: 0, cap: null, mid: null, hall: [], duels: [], hist: [], step: null, q: null, redo: null, admin: null, here: false, low: false, fps: 60 };
 let net = null;
 
 // ---------- context handed to every game ----------
 const G = {
   get players() { return S.players; }, fx: new FX(), sfx: A.play,
   say(s) { if (!s) return; S.cap = { s, t: 0, d: Math.max(2.6, s.length * 0.07) }; },
-  ui(p, scr) { if (p.bot) return; p.scr = scr; if (S.mid?.on) return; push(p); },
+  ui(p, scr) { p.scr = scr; if (S.mid?.on || (p.bot && !p.auto)) return; push(p); },
   buzz(p, ms) { if (!p.bot && net) net.send(p.id, { k: 'fx', buzz: ms }); },
 };
-function push(p) { const scr = { ...(S.mid?.on ? { s: 'midnight' } : p.scr || { s: 'msg', big: 'Hang on', small: 'Eyes on the TV.' }), me: { name: p.name, fruit: p.fruit, score: p.score, alive: p.alive, vip: vip() === p } }; const j = JSON.stringify(scr); if (j === p.sent) return; p.sent = j; net?.ui(p.id, scr); }
+function push(p) { const scr = { ...(p.auto ? { s: 'msg', big: 'Autopilot', small: 'The host has a bot playing for you. Ask nicely to get your fruit back.' } : S.mid?.on ? { s: 'midnight' } : p.scr || { s: 'msg', big: 'Hang on', small: 'Eyes on the TV.' }), me: { name: p.name, fruit: p.fruit, score: p.score, alive: p.alive, vip: vip() === p } }; const j = JSON.stringify(scr); if (j === p.sent) return; p.sent = j; net?.ui(p.id, scr); }
 const all = (scr) => S.players.forEach((p) => G.ui(p, typeof scr === 'function' ? scr(p) : scr));
 const alive = () => S.players.filter((p) => p.alive);
-const vip = () => S.players.find((p) => !p.bot && p.connected);
+const vip = () => (S.here ? null : S.players.find((p) => !p.bot && p.connected)); // a connected host computer takes over from the first phone
 const byScore = (L) => [...L].sort((a, b) => b.score - a.score || a.tie - b.tie);
 
 function addPlayer(id, v, bot) { const p = { id, name: String(v.name).slice(0, 14), fruit: FRUITS[v.fruit] ? v.fruit : 'orange', score: 0, alive: true, bot: !!bot, connected: !!bot, inp: { x: 0, y: 0 }, bets: 0, tie: Math.random(), wob: 1, place: null }; S.players.push(p); return p; }
@@ -37,13 +37,13 @@ const H_ = {
   onJoin(id, v) {
     let p = S.players.find((q) => q.id === id); if (p) { p.name = String(v.name).slice(0, 14); p.fruit = FRUITS[v.fruit] ? v.fruit : p.fruit; push(p); return; }
     if (S.players.length >= 16) { const b = S.players.findIndex((q) => q.bot); if (b < 0 || S.started) { net.ui(id, { s: 'msg', big: 'Shelf is full', small: '16 fruit maximum. Cheer loudly.' }); return; } S.players.splice(b, 1); }
-    p = addPlayer(id, v); p.connected = net.connected(id); A.play('join'); if (S.started) { if (S.out === 0) p.score = Math.min(...alive().filter((q) => q !== p).map((q) => q.score)); else p.alive = false; }
+    p = addPlayer(id, v); p.connected = net.connected(id); A.play('join'); if (S.started) { if (S.out === 0 && S.step?.type !== 'champ') p.score = Math.min(...alive().filter((q) => q !== p).map((q) => q.score)); else p.alive = false; }
     if (S.scene instanceof Lobby || !S.started) G.say(line('join', p.name)); G.ui(p, S.started ? (p.alive ? { s: 'msg', big: 'Fashionably late', small: 'You are in from the next game.' } : { s: 'ghost', big: 'Too late to play', small: 'You are already punch. Throw something.' }) : lobbyUI());
   },
   onLeave(id) { const i = S.players.findIndex((q) => q.id === id); if (i < 0) return; if (S.started) S.players[i].connected = false; else S.players.splice(i, 1); },
   onConn(id) { const p = S.players.find((q) => q.id === id); if (!p) return; p.connected = net.connected(id); if (!p.connected) p.inp = { x: 0, y: 0 }; else { p.sent = null; push(p); } if (!S.started) all(lobbyUI); },
   onInput(id, m) {
-    const p = S.players.find((q) => q.id === id); if (!p) return; const lag = clamp((performance.now() - m.t) / 1000 || 0, 0, 0.3);
+    const p = S.players.find((q) => q.id === id); if (!p || p.auto) return; const lag = clamp((performance.now() - m.t) / 1000 || 0, 0, 0.3);
     if (m.k === 's') { if (m.n && m.n <= (p.sn || 0)) return; p.sn = m.n || 0; const x = +m.x, y = +m.y; if (Number.isFinite(x) && Number.isFinite(y)) p.inp = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; return; }
     if (m.k === 'go' && vip() === p) return advance(); if (m.k === 'len' && vip() === p && !S.started) { S.len = clamp(m.v | 0, 0, 2); all(lobbyUI); return; }
     if (S.mid?.on) { if (m.k === 'fw') firework(p); return; }
@@ -78,10 +78,12 @@ class Lobby {
     const slow = L.filter((p) => { const q = net?.peers.get(p.id); return !p.bot && p.connected && q && (q.mode === 'cloud' || q.rtt > 70); }); this.slowT = slow.length ? (this.slowT || 0) + 1 / 60 : 0;
     if (this.slowT > 5) { rr(g, 92, 756, 880, 50, 25, C.mustard); const hum = L.filter((p) => !p.bot && p.connected).length; text(g, slow.length === hum && hum > 1 ? 'Everyone is laggy. Turn off the VPN on this computer.' : `${slow.slice(0, 3).map((p) => p.name).join(', ')}: slow link. Same wifi as the TV, VPN off.`, 532, 782, 32, { max: 830 }); }
     if (!n) text(g, 'The shelf is empty. Scan the code.', 960, 976, 48, { c: INK });
-    const v = vip(); if (n) text(g, n < 2 ? 'Two fruit minimum' : S.resume ? 'SPACE carries on where you left off. N starts over.' : `${v ? `${v.name} can start from their phone, or press` : 'Press'} SPACE. About ${estimate()} minutes. L changes the length: ${LEN[S.len]}, ${games(perCut(n))} before every duel.`, 98, y + 456, 32, { c: PAPER, w: 700, align: 'left', max: 1040 }); 
+    const v = vip(); if (n) text(g, n < 2 ? 'Two fruit minimum' : S.here ? `The host starts the night. About ${estimate()} minutes.` : S.resume ? 'SPACE carries on where you left off. N starts over.' : `${v ? `${v.name} can start from their phone, or press` : 'Press'} SPACE. About ${estimate()} minutes. L changes the length: ${LEN[S.len]}, ${games(perCut(n))} before every duel.`, 98, y + 456, 32, { c: PAPER, w: 700, align: 'left', max: 1040 }); 
     if (S.hall.length && !S.gate) text(g, `Reigning fruit: ${S.hall[0].name}`, 1480, 766, 30, { c: PAPER, w: 700 });
+    if (S.admin && !S.gate) { rr(g, PILL.x, PILL.y, PILL.w, PILL.h, 23, C.leafD); text(g, S.here ? 'Host computer connected. Not yours? Click.' : 'Host computer is away. Click to forget it.', PILL.x + PILL.w / 2, PILL.y + 23, 24, { c: PAPER, w: 700, max: PILL.w - 30 }); }
   }
 }
+const PILL = { x: 1476, y: 1024, w: 430, h: 44 };
 const base = () => location.origin + location.pathname.replace(/tv\.html$/, ''), shortUrl = () => base().replace(/^https?:\/\//, '').replace(/\/$/, '');
 let qrC = null, qrFor = null; function qr(g, x, y, s) { const u = `${base()}?r=${S.code}`; if (qrFor !== u) { qrFor = u; const q = qrcode(0, 'M'); q.addData(u); q.make(); const n = q.getModuleCount(), k = 12; qrC = document.createElement('canvas'); qrC.width = qrC.height = n * k; const c = qrC.getContext('2d'); c.fillStyle = PAPER; c.fillRect(0, 0, n * k, n * k); c.fillStyle = INK; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) c.fillRect(j * k, i * k, k, k); } g.imageSmoothingEnabled = false; g.drawImage(qrC, x, y, s, s); g.imageSmoothingEnabled = true; }
 
@@ -164,31 +166,140 @@ class Champion {
 const year = () => { const d = new Date(); return d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear(); };
 
 // ---------- the night ----------
-function run(scene) { return new Promise((res) => { S.next = { scene, res }; }); }
+// One step at a time: a game, a duel, a comeback or the final. Every step starts from what is in S, so the host can
+// drop out of a step at any moment (abort) and the loop simply works out what comes next.
+const ABORT = Symbol('abort');
+function run(scene) { return new Promise((res, rej) => { S.next = { scene, res }; S.rej = rej; }); }
+function abort(end) { const r = S.rej; S.rej = S.next = S.res = null; S.end = !!end; S.pause = false; S.cap = null; r?.(ABORT); }
 function award(rank) { const n = rank.length; for (const p of S.players) p.gain = 0; let place = 0; rank.forEach(([p, v], i) => { if (i && v !== rank[i - 1][1]) place = i; p.gain = n > 1 ? Math.round(500 * (1 - place / (n - 1)) / 5) * 5 : 500; if (place === 0) p.gain = 600; p.score += p.gain; p.tie = Math.random(); }); }
-function nextGame() { const n = alive().length, ok = (K) => n >= K.min; if (Q.get('game')) return GAMES.find((K) => K.id === Q.get('game')); if (!S.first) { S.first = 1; return PullOut; } let i = S.bag.findIndex((id) => ok(byId(id))); if (i < 0) { S.bag = shuffle(GAMES.map((K) => K.id).filter((id) => id !== S.lastId)); i = S.bag.findIndex((id) => ok(byId(id))); } S.lastId = S.bag.splice(i, 1)[0]; return byId(S.lastId); }
-const byId = (id) => GAMES.find((K) => K.id === id);
-function save() { try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), code: S.code, started: S.started, len: S.len, out: S.out, bag: S.bag, first: S.first, since: S.since, per: S.per, n0: S.n0, revived: S.revived, taught: S.taught, players: S.players.map(({ id, name, fruit, score, alive, bot, bets, tie, place, duelled }) => ({ id, name, fruit, score, alive, bot, bets, tie, place, duelled })) })); } catch { /* private mode */ } }
+const byId = (id) => GAMES.find((K) => K.id === id), who = (id) => S.players.find((p) => p.id === id);
+function nextGame() {
+  const n = alive().length, ok = (K) => K && n >= K.min; if (Q.get('game')) return byId(Q.get('game'));
+  const wish = [S.redo, S.q].map(byId).find(ok); if (wish) { if (wish.id === S.redo) S.redo = null; else S.q = null; S.first = 1; S.bag = S.bag.filter((id) => id !== wish.id); S.lastId = wish.id; return wish; }
+  S.redo = null; if (!S.first) { S.first = 1; return PullOut; }
+  let i = S.bag.findIndex((id) => ok(byId(id))); if (i < 0) { S.bag = shuffle(GAMES.map((K) => K.id).filter((id) => id !== S.lastId)); i = S.bag.findIndex((id) => ok(byId(id))); }
+  S.lastId = S.bag.splice(i, 1)[0]; return byId(S.lastId);
+}
+const KEEP = ['out', 'since', 'bag', 'first', 'revived', 'duels'];
+const snap = () => JSON.parse(JSON.stringify({ at: Date.now(), code: S.code, started: S.started, len: S.len, per: S.per, n0: S.n0, taught: S.taught, ...Object.fromEntries(KEEP.map((k) => [k, S[k]])), players: S.players.map(({ id, name, fruit, score, alive, bot, auto, bets, tie, place, duelled }) => ({ id, name, fruit, score, alive, bot, auto, bets, tie, place, duelled })) }));
+function save() { try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch { /* private mode */ } }
+function begin(step) { while (S.hist.length && !S.hist[S.hist.length - 1].step.applied) S.hist.pop(); S.step = step; S.hist.push({ snap: snap(), step }); if (S.hist.length > 12) S.hist.shift(); save(); }
+function applied() { S.step.applied = true; save(); }
 
 async function duel(a, b, final) {
-  if (!S.taught) { S.taught = true; await run(() => new DuelHow(a, b, final)); }
+  if (!S.taught) { await run(() => new DuelHow(a, b, final)); S.taught = true; }
   const intro = await run(() => new DuelIntro(a, b, final)); const edge = a.score === b.score ? null : a.score > b.score ? a : b; for (const p of S.players) if (p !== a && p !== b) G.ui(p, { s: 'ghost', big: intro.bets.get(p) ? `You bet on ${intro.bets.get(p).name}` : 'No bet, no opinion', small: 'Tap to throw. It will not help.' });
   const d = await run(() => { A.setMusic('duel'); return new Duel(G, a, b, { final, edge, warm: !FAST && !(a.duelled && b.duelled), knows: [a.duelled, b.duelled] }); }); a.duelled = b.duelled = true; const right = [...intro.bets].filter(([, w]) => w === d.winner).map(([p]) => p); right.forEach((p) => { p.bets++; if (p.alive) p.score += 50; }); d.loser.alive = false; d.loser.place = ++S.out; return { w: d.winner, l: d.loser, right };
 }
-async function tournament() {
-  if (!S.resume) { for (const p of S.players) Object.assign(p, { score: 0, alive: true, bets: 0, place: null, duelled: false }); Object.assign(S, { taught: false, out: 0, since: 0, revived: false, bag: [], first: 0, n0: S.players.length, per: perCut(S.players.length) }); }
-  S.resume = null; S.started = true; save();
-  while (alive().length > 2 || (S.n0 <= 2 && S.since < S.per)) {
-    while (S.since < S.per) {
-      const K = nextGame(), ps = shuffle(alive()); await run(() => new Intro(K, ps)); const pl = await run(() => new Play(K, ps)); const rank = pl.g.rank(); award(rank); S.since++; const n = alive().length, cut = S.since >= S.per && n > 2 ? (n >= 9 ? 4 : 2) : 0; save(); await run(() => new Receipt(K, rank, cut));
-    }
-    if (alive().length <= 2) break; S.since = 0; let L = byScore(alive()); const pairs = L.length >= 9 ? [L.slice(-2), L.slice(-4, -2)] : [L.slice(-2)];
-    for (const [a, b] of pairs) { const r = await duel(a, b); r.w.score += 200; G.ui(r.w, { s: 'msg', big: 'Still fresh', small: 'Survivor bonus: €2.00 per kilo.', good: 1 }); G.ui(r.l, { s: 'ghost', big: 'You are punch', small: comeback() ? 'Bet on the duels. Most right bets when three fruit are left comes back in.' : 'Throw something. It helps.' }); save(); await run(() => new Blender(r.l, r.w, r.right)); }
-    if (!S.revived && S.n0 >= 6 && alive().length <= 3) { S.revived = true; const gh = shuffle(S.players.filter((p) => !p.alive && (p.bot || p.connected))).sort((a, b) => b.bets - a.bets)[0]; if (gh && gh.bets > 0) { gh.alive = true; gh.place = null; gh.score = Math.min(...alive().filter((p) => p !== gh).map((p) => p.score)); G.ui(gh, { s: 'msg', big: 'You are back', small: 'Second squeeze. Do not waste it.', good: 1 }); const tied = S.players.some((p) => p !== gh && !p.alive && p.bets === gh.bets); await run(() => new Revive(gh, tied)); } } save();
-  }
-  const [a, b] = byScore(alive()), r = await duel(a, b, true); r.w.place = 99; const order = [r.w, ...S.players.filter((p) => p !== r.w).sort((p, q) => (q.place || 0) - (p.place || 0))]; if (!r.w.bot) { net?.crown({ name: r.w.name, fruit: r.w.fruit, score: r.w.score, players: S.players.length }); S.hall.unshift({ name: r.w.name }); }
-  S.started = false; localStorage.removeItem(KEY); await run(() => new Champion(r.w, order)); S.players = S.players.filter((p) => p.bot || p.connected); for (const p of S.players) Object.assign(p, { score: 0, alive: true, wob: 1 });
+async function playGame() {
+  const K = nextGame(), ps = shuffle(alive()); begin({ type: 'game', game: K.id, label: K.title });
+  await run(() => new Intro(K, ps)); const pl = await run(() => new Play(K, ps)), rank = pl.g.rank(); award(rank); S.since++; applied();
+  const n = alive().length, cut = S.since >= S.per && n > 2 ? (n >= 9 ? 4 : 2) : 0; if (n) await run(() => new Receipt(K, rank, cut));
 }
+async function playDuel(a, b) {
+  begin({ type: 'duel', label: `${a.name} v ${b.name}` }); const r = await duel(a, b); r.w.score += 200; S.duels.shift(); applied();
+  G.ui(r.w, { s: 'msg', big: 'Still fresh', small: 'Survivor bonus: €2.00 per kilo.', good: 1 }); G.ui(r.l, { s: 'ghost', big: 'You are punch', small: comeback() ? 'Bet on the duels. Most right bets when three fruit are left comes back in.' : 'Throw something. It helps.' });
+  await run(() => new Blender(r.l, r.w, r.right));
+}
+async function secondSqueeze() {
+  S.revived = true; const gh = shuffle(S.players.filter((p) => !p.alive && (p.bot || p.connected))).sort((a, b) => b.bets - a.bets)[0]; if (!gh || !(gh.bets > 0)) return;
+  gh.alive = true; gh.place = null; gh.score = Math.min(...alive().filter((p) => p !== gh).map((p) => p.score)); save(); G.ui(gh, { s: 'msg', big: 'You are back', small: 'Second squeeze. Do not waste it.', good: 1 });
+  await run(() => new Revive(gh, S.players.some((p) => p !== gh && !p.alive && p.bets === gh.bets)));
+}
+// One step of the night. Returns true when it is over.
+async function step() {
+  S.duels = S.duels.filter((d) => d.every((id) => who(id)?.alive)); const L = byScore(alive()), n = L.length;
+  if (n < 2) { await champion(L[0]); return true; }
+  if (S.duels.length) return playDuel(...S.duels[0].map(who));
+  if (!S.revived && S.n0 >= 6 && n <= 3) return secondSqueeze();
+  if ((n > 2 || S.n0 <= 2) && S.since < S.per) return playGame();
+  if (n > 2) { S.since = 0; S.duels = (n >= 9 ? [L.slice(-2), L.slice(-4, -2)] : [L.slice(-2)]).map((d) => d.map((p) => p.id)); return; }
+  begin({ type: 'final', label: `The final, ${L[0].name} v ${L[1].name}` }); await duel(L[0], L[1], true); applied();
+}
+async function champion(w) {
+  if (!w) return; w.place = 99; S.step = { type: 'champ' }; const order = [w, ...S.players.filter((p) => p !== w).sort((p, q) => (q.place || 0) - (p.place || 0))];
+  // a little late, so a result the host undoes never reaches the hall of fame
+  if (!w.bot || w.auto) { const rec = { name: w.name, fruit: w.fruit, score: w.score, players: S.players.length }; S.crown = setTimeout(() => { net?.crown(rec); S.hall.unshift({ name: rec.name }); }, 20000); }
+  S.started = false; save(); await run(() => new Champion(w, order));
+}
+async function tournament() {
+  if (!S.resume) { for (const p of S.players) Object.assign(p, { score: 0, alive: true, bets: 0, place: null, duelled: false }); Object.assign(S, { taught: false, out: 0, since: 0, revived: false, bag: [], first: 0, duels: [], n0: S.players.length, per: perCut(S.players.length) }); }
+  S.resume = null; S.started = true; S.hist = []; S.redo = null; save();
+  for (;;) {
+    try { if (await step()) break; } catch (e) {
+      if (e !== ABORT) { oops(e); await new Promise((r) => setTimeout(r, 800)); } // a broken game is skipped, the night goes on
+      if (S.end) { S.end = false; break; }
+    }
+  }
+  S.started = false; S.step = null; S.hist = []; S.duels = []; S.q = S.redo = null; for (const p of S.players) if (p.auto) p.auto = p.bot = false;
+  S.players = S.players.filter((p) => p.bot || net?.connected(p.id)); for (const p of S.players) Object.assign(p, { score: 0, alive: true, wob: 1 }); save();
+}
+function oops(e) { console.error(e); S.err = { m: String(e?.message || e).slice(0, 160), at: Date.now() }; }
+addEventListener('error', (e) => { if (e.message && S.err?.m !== e.message.slice(0, 160)) oops(e); });
+
+// ---------- the host's computer ----------
+const KIND = [[Lobby, 'lobby'], [Intro, 'intro'], [Play, 'game'], [Receipt, 'results'], [DuelHow, 'how'], [DuelIntro, 'bets'], [Duel, 'duel'], [Blender, 'blender'], [Revive, 'revive'], [Champion, 'champ']];
+const kind = () => (S.next && S.closing ? 'change' : KIND.find(([K]) => S.scene instanceof K)?.[1] || 'change');
+const inStep = () => S.step && !S.step.applied && S.step.type !== 'champ', canNow = () => S.step?.type === 'game' && (!S.step.applied || S.since < S.per);
+const undoable = () => { for (let i = S.hist.length - 1; i >= 0; i--) if (S.hist[i].step.applied) return i; return -1; };
+function edit(p, fn) { fn(p); for (const h of S.hist) { const q = h.snap.players.find((x) => x.id === p.id); if (q) fn(q); } save(); } // corrections survive an undo
+function leaveDuel(p) { // somebody in, or on their way to, a duel is gone: the other one lives
+  if (S.scene instanceof Duel && !S.scene.over) { const f = S.scene.F.map((x) => x.p); if (f.includes(p)) return S.scene.force(f.find((x) => x !== p)); }
+  if (alive().length < 2 || ((S.step?.type === 'duel' || S.step?.type === 'final') && !S.step.applied && (S.scene.a === p || S.scene.b === p))) abort();
+}
+const CMD = { // each returns a sentence when it cannot be done
+  go() { if (S.gate) open(true); if (S.mid?.on) return CMD.next(); if (!(S.scene instanceof Lobby)) return 'The night has already started.'; if (S.players.length < 2) return 'You need at least two players.'; S.scene.done = true; },
+  pause(m) { S.pause = !!m.v; },
+  next() { if (S.mid?.on) { if (!S.mid.hit) return 'The countdown is running.'; endMid(); return; } S.pause = false; if (S.scene instanceof Play || S.scene instanceof Duel || S.scene instanceof Lobby) return 'Nothing to skip right now.'; S.scene.done = true; },
+  end() { if (!(S.scene instanceof Play)) return 'No game is running.'; S.pause = false; S.scene.pre = 0; S.scene.done = true; },
+  toss() { if (!inStep() || S.step.type !== 'game') return 'No game is running.'; abort(); },
+  restart() { if (!inStep()) return 'That one is already finished. Use undo.'; if (S.step.type === 'game') S.redo = S.step.game; abort(); },
+  undo() {
+    const i = undoable(); if (i < 0) return 'Nothing to undo yet.'; const { snap: o, step: st } = S.hist[i]; S.hist.length = i; clearTimeout(S.crown);
+    for (const k of KEEP) S[k] = o[k]; for (const q of o.players) { const p = who(q.id); if (p) { const { score, alive, bets, tie, place, duelled } = q; Object.assign(p, { score, alive, bets, tie, place, duelled }); } }
+    S.redo = st.game || null; S.started = true; abort(); save();
+  },
+  win(m) { const p = who(m.id); if (!(S.scene instanceof Duel) || S.scene.over || !S.scene.F.some((f) => f.p === p)) return 'No duel is running.'; S.pause = false; S.scene.force(p); },
+  game(m) {
+    const K = byId(m.id); if (!K) return 'Unknown game.'; const n = S.started ? alive().length : S.players.length; if (n < K.min) return `${K.title} needs ${K.min} players.`;
+    if (!m.now) { S.q = S.q === K.id ? null : K.id; return; } if (S.scene instanceof Lobby) { S.q = K.id; S.resume = null; return CMD.go(); } if (!canNow()) return 'A duel comes first. You can still queue it.'; S.q = K.id; S.redo = null; abort();
+  },
+  len(m) { S.len = clamp(m.v | 0, 0, 2); if (S.started || S.resume) { S.per = perCut(S.n0); save(); } else all(lobbyUI); },
+  final() {
+    const L = byScore(alive()); if (!S.started || L.length < 3) return 'The final is already next.'; for (const p of L.slice(2).reverse()) { p.alive = false; p.place = ++S.out; G.ui(p, { s: 'ghost', big: 'You are punch', small: 'The host called the final early. Take it up with them.' }); }
+    Object.assign(S, { duels: [], revived: true, since: S.per }); save(); abort();
+  },
+  lobby() { if (!S.started && S.step?.type !== 'champ') { if (!S.resume) return 'You are already in the lobby.'; S.resume = null; for (const p of S.players) Object.assign(p, { score: 0, alive: true, bets: 0 }); all(lobbyUI); save(); return; } if (S.gate) open(true); abort(true); },
+  bot() { if (S.started || S.resume) return 'Bots can only join in the lobby.'; if (S.players.length >= 16) return 'The shelf is full.'; addBot(); },
+  mute(m) { A.mute(!!m.v); S.muted = !!m.v; },
+  low(m) { setLow(!!m.v); },
+  reload() { save(); try { sessionStorage.setItem('lhf-open', '1'); } catch { /* the TV asks for a click instead */ } setTimeout(() => location.reload(), 500); },
+  score(m) { const p = who(m.id), d = clamp(m.v | 0, -1000, 1000); if (!p) return 'That player has left.'; edit(p, (q) => { q.score = Math.max(0, q.score + d); }); if (!p.bot) push(p); },
+  auto(m) { const p = who(m.id); if (!p || (p.bot && !p.auto)) return 'That player has left.'; p.auto = p.bot = !!m.v; p.inp = { x: 0, y: 0 }; p.sent = null; p.connected = net.connected(p.id); push(p); save(); },
+  blend(m) { const p = who(m.id); if (!p?.alive || !S.started) return 'That fruit is not in the game.'; if (alive().length < 3) return 'Only two left. Pick the winner of the duel instead.'; edit(p, (q) => { q.alive = false; q.place = S.out + 1; }); S.out++; G.ui(p, { s: 'ghost', big: 'You are punch', small: 'The host has spoken. Throw something.' }); leaveDuel(p); },
+  back(m) { const p = who(m.id); if (!p || p.alive || !S.started) return 'That fruit is already in the game.'; const low = Math.min(...alive().map((q) => q.score)); edit(p, (q) => { q.alive = true; q.place = null; q.score = Math.max(q.score, low); }); G.ui(p, { s: 'msg', big: 'You are back', small: 'The host let you in from the next game.', good: 1 }); },
+  kick(m) { const p = who(m.id); if (!p) return 'That player has left.'; const inGame = p.alive; if (!p.bot || p.auto) net.kick(p.id); S.players.splice(S.players.indexOf(p), 1); Object.assign(p, { bot: true, auto: false, alive: false }); save(); if (S.started && inGame) leaveDuel(p); },
+};
+function report() {
+  if (!net?.code || !S.scene) return; const d = S.scene instanceof Duel ? S.scene : null, u = undoable(), k = S.mid?.on ? 'midnight' : kind();
+  const now = S.started ? alive().length : S.players.length;
+  const s = { admin: S.admin, k, gate: S.gate, pause: S.pause, started: S.started, resume: !!S.resume, step: S.step && { type: S.step.type, label: S.step.label, game: S.step.game, done: !!S.step.applied }, len: S.len, per: S.started ? S.per : perCut(Math.max(2, S.players.length)), since: S.since || 0, min: estimate(), q: S.q, midHit: !!S.mid?.hit,
+    undo: u < 0 ? null : S.hist[u].step.label, can: { now: S.scene instanceof Lobby ? S.players.length > 1 : canNow(), restart: !!inStep(), final: S.started && now > 2 }, duel: d && !d.over ? { round: d.round, phase: d.phase, f: d.F.map((f) => ({ id: f.p.id, name: f.p.name, fruit: f.p.fruit, wins: f.wins })) } : null,
+    muted: !!S.muted, sound: A.ready(), low: S.low, fps: Math.round(S.fps), hidden: document.hidden, err: S.err || null, ack: S.ack || null, games: GAMES.map((K) => ({ id: K.id, title: K.title, ok: now >= K.min, min: K.min })),
+    players: S.players.map((p) => { const q = net.peers.get(p.id); return { id: p.id, name: p.name, fruit: p.fruit, score: p.score, alive: p.alive, bot: p.bot && !p.auto, auto: !!p.auto, on: p.auto ? net.connected(p.id) : !!p.connected, rtt: q?.rtt ?? null, cloud: q?.mode === 'cloud' }; }) };
+  const j = JSON.stringify(s), n = Date.now(); if (j === S.sentAdm && n - (S.admAt || 0) < 2500) return; S.sentAdm = j; S.admAt = n; net.report(JSON.stringify({ ...s, at: n }));
+}
+const ADM = 'lhf-host', nope = new Set();
+function setAdmin(uid) { S.admin = uid; try { localStorage.setItem(ADM, JSON.stringify({ code: S.code, uid })); } catch { /* private mode */ } }
+function listen() {
+  try { const a = JSON.parse(localStorage.getItem(ADM)); if (a?.code === S.code) S.admin = a.uid; } catch { /* ignore */ }
+  net.control({
+    onHere(L) { S.L = L; if (!S.admin) { const u = L.find((x) => !nope.has(x)); if (u) setAdmin(u); } const h = L.includes(S.admin); if (h !== S.here) { S.here = h; for (const p of S.players) if (!p.bot) push(p); } report(); },
+    onCmd(uid, m, id) { if (uid !== S.admin) return; if (m.k === 'bye') { setAdmin(null); S.here = false; report(); return; } let no = null; try { no = (Object.hasOwn?.(CMD, m.k) ?? CMD[m.k]) ? CMD[m.k](m) || null : 'Unknown command.'; } catch (e) { oops(e); no = 'That did not work.'; } S.ack = { id, no }; report(); },
+  });
+  setInterval(report, 500);
+}
+function forget() { nope.add(S.admin); setAdmin(null); S.here = false; for (const p of S.players) if (!p.bot) push(p); report(); }
 function advance() { if (S.gate) { open(); return; } if (S.mid?.on) { if (S.mid.after > 4) endMid(); return; } if (S.pause) { S.pause = false; return; } S.scene?.skip?.(); }
 
 // ---------- midnight waits for nobody ----------
@@ -205,35 +316,40 @@ function drawMid() { const left = (midAt - Date.now()) / 1000, t = S.mid.t || 0;
 
 // ---------- frame ----------
 let last = performance.now(), sc = 1, ox = 0, oy = 0;
-function fit() { const r = Math.min(window.devicePixelRatio || 1, 2560 / innerWidth, 2); cv.width = Math.round(innerWidth * r); cv.height = Math.round(innerHeight * r); sc = Math.min(cv.width / W, cv.height / H); ox = (cv.width - W * sc) / 2; oy = (cv.height - H * sc) / 2; }
+function fit() { const r = Math.min(window.devicePixelRatio || 1, 2560 / innerWidth, 2) * (S.low ? 0.55 : 1); cv.width = Math.round(innerWidth * r); cv.height = Math.round(innerHeight * r); sc = Math.min(cv.width / W, cv.height / H); ox = (cv.width - W * sc) / 2; oy = (cv.height - H * sc) / 2; }
 addEventListener('resize', fit); fit();
+function setLow(v) { S.low = v; S.slow = 0; try { localStorage.setItem('lhf-low', v ? '1' : '0'); } catch { /* private mode */ } fit(); }
+// Browsers built into a TV can be very weak. If it cannot keep up for a few seconds, draw fewer pixels.
+function pace(d) { if (d <= 0 || d > 1 || document.hidden) return; S.fps += (1 / d - S.fps) * 0.03; S.slow = S.fps < 32 ? (S.slow || 0) + d : 0; if (S.slow > 5 && !S.low) { let was; try { was = localStorage.getItem('lhf-low'); } catch { /* private mode */ } if (was !== '0') setLow(true); } }
 function shutter(k) { if (k <= 0) return; const h = H * k; g.fillStyle = '#c9ced2'; g.fillRect(0, h - H, W, H); g.fillStyle = '#a9b0b6'; for (let y = h - 30; y > -40; y -= 60) g.fillRect(0, y, W, 10); g.fillStyle = '#7f878e'; g.fillRect(0, h - 26, W, 26); }
 function frame(now) {
-  requestAnimationFrame(frame); let dt = clamp((now - last) / 1000, 0, 0.05); last = now;
+  requestAnimationFrame(frame); pace((now - last) / 1000); let dt = clamp((now - last) / 1000, 0, 0.05); last = now;
   if (S.next && S.wipe <= 0 && !S.closing) { if (S.scene && !FAST) { S.closing = true; A.play('whoosh'); } else swap(); } if (S.closing) { S.wipe += dt * 4.2; if (S.wipe >= 1.15) { S.wipe = 1; S.closing = false; swap(); } } else if (S.wipe > 0) S.wipe -= dt * 3.6;
-  const m = midnight(dt); if (!m && !S.pause && S.scene && !S.closing) { for (let i = 0; i < SPEED && !S.scene.done; i++) S.scene.tick(dt); if (S.scene.done && S.res && !S.next) { const r = S.res; S.res = null; r(S.scene); } } if (!S.pause) G.fx.update(dt); if (S.cap) { S.cap.t += dt; if (S.cap.t > S.cap.d) S.cap = null; }
+  const m = midnight(dt); if (!m && !S.pause && S.scene && !S.closing) { try { for (let i = 0; i < SPEED && !S.scene.done; i++) S.scene.tick(dt); S.crash = 0; } catch (e) { if (!S.crash) oops(e); if (++S.crash > 150 && S.rej) { S.crash = 0; if (S.scene instanceof Lobby) location.reload(); else abort(); } } if (S.scene.done && S.res && !S.next) { const r = S.res; S.res = null; r(S.scene); } } if (!S.pause) G.fx.update(dt); if (S.cap) { S.cap.t += dt; if (S.cap.t > S.cap.d) S.cap = null; }
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0f1a18'; g.fillRect(0, 0, cv.width, cv.height); const k = G.fx.shake; g.setTransform(sc, 0, 0, sc, ox + rand(-k, k) * sc, oy + rand(-k, k) * sc); g.save(); g.beginPath(); g.rect(-30, -30, W + 60, H + 60); g.clip();
-  if (m) drawMid(); else S.scene?.draw(g); G.fx.draw(g); G.fx.drawSplats(g); if (!m) shutter(clamp(S.wipe)); if (!(S.scene instanceof Lobby) && !m) { corner(); if (S.cap) caption(); } else if (S.cap) caption(); if (S.pause) { g.fillStyle = 'rgba(42,18,22,.72)'; g.fillRect(0, 0, W, H); big(g, 'Paused', 1, 500); text(g, 'SPACE to carry on', 960, 640, 50, { c: PAPER }); } if (S.gate) gate(); g.restore();
+  if (m) drawMid(); else S.scene?.draw(g); G.fx.draw(g); G.fx.drawSplats(g); if (!m) shutter(clamp(S.wipe)); if (!(S.scene instanceof Lobby) && !m) { corner(); if (S.cap) caption(); } else if (S.cap) caption(); if (S.pause) { g.fillStyle = 'rgba(42,18,22,.72)'; g.fillRect(0, 0, W, H); big(g, 'Paused', 1, 500); text(g, S.here ? 'Back in a moment' : 'SPACE to carry on', 960, 640, 50, { c: PAPER }); } if (S.gate) gate(); else if (S.silent && !A.ready()) { rr(g, 610, 16, 700, 62, 31, INK); text(g, 'Press OK on the TV remote for sound', 960, 49, 38, { c: C.mustard }); } g.restore();
 }
-function swap() { const n = S.next; S.next = null; G.fx.p = []; G.fx.splats = []; const s = typeof n.scene === 'function' && !n.scene.prototype ? n.scene() : n.scene; S.scene = s; S.res = n.res; }
+function swap() { const n = S.next; if (!n) return; S.next = null; G.fx.p = []; G.fx.splats = []; const s = typeof n.scene === 'function' && !n.scene.prototype ? n.scene() : n.scene; S.scene = s; S.res = n.res; }
 function caption() { const c = S.cap, k = Math.min(1, c.t * 6, (c.d - c.t) * 5); g.save(); g.globalAlpha = clamp(k); g.font = '700 condensed 36px Archivo'; const w = Math.min(1500, g.measureText(c.s).width + 72), L = c.s.length > 92; const hh = L ? 104 : 60, y = H - hh - 8; rr(g, 960 - w / 2, y, w, hh, 30, INK); para(g, c.s, 960, y + hh / 2 + 1, L ? 34 : 36, 1360, { c: PAPER, w: 700 }); g.restore(); }
 function corner() { const left = (midAt - Date.now()) / 1000; if (isNYE && left < 3600 && left > 0) { const s = Math.floor(left); rr(g, W - 238, H - 62, 224, 48, 24, left < 90 ? C.tomato : INK); text(g, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to midnight`, W - 126, H - 37, 28, { c: '#fff', w: 700, max: 200 }); } else if (S.code) { rr(g, W - 134, H - 56, 120, 42, 21, INK); text(g, `#${S.code}`, W - 74, H - 34, 28, { c: PAPER }); } }
-function gate() { g.fillStyle = 'rgba(15,77,68,.55)'; g.fillRect(0, 0, W, H); const k = 1 + 0.02 * Math.sin(performance.now() / 300); g.save(); g.translate(960, 560); g.scale(k, k); rr(g, -420, -92, 840, 184, 92, INK); rr(g, -408, -80, 816, 160, 80, C.mustard); text(g, 'Click to open the shop', 0, 4, 78, { show: 1 }); g.restore(); text(g, 'Turns on sound and full screen', 960, 710, 38, { c: PAPER }); }
-function open() { if (!S.gate) return; S.gate = false; A.unlock(); if (!Q.has('nofs')) document.documentElement.requestFullscreen?.().catch(() => {}); wake(); A.play('chime'); setTimeout(() => G.say(line('welcome')), 900); }
+function gate() { g.fillStyle = 'rgba(15,77,68,.55)'; g.fillRect(0, 0, W, H); const k = 1 + 0.02 * Math.sin(performance.now() / 300); g.save(); g.translate(960, 560); g.scale(k, k); rr(g, -420, -92, 840, 184, 92, INK); rr(g, -408, -80, 816, 160, 80, C.mustard); text(g, 'Click to open the shop', 0, 4, 78, { show: 1, max: 720 }); g.restore(); text(g, 'Mouse, or OK on the TV remote. Turns on sound and full screen.', 960, 710, 38, { c: PAPER }); }
+function loud() { A.unlock(); S.silent = false; if (!Q.has('nofs') && !document.fullscreenElement) document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
+// Opened from the host's computer there is no click on this page, and browsers only allow sound after one.
+function open(remote) { if (!S.gate) return; S.gate = false; if (remote === true) S.silent = true; else loud(); wake(); A.play('chime'); setTimeout(() => G.say(line('welcome')), 900); }
 async function wake() { try { await navigator.wakeLock?.request('screen'); } catch { /* not supported */ } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); last = performance.now(); } });
 
-addEventListener('keydown', (e) => { if (e.repeat) return; const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter') { e.preventDefault(); advance(); } else if (k === 'm') A.mute(); else if (k === 'p') S.pause = !S.pause; else if (k === 'f') (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch?.(() => {}); else if (k === 'b' && !S.started) addBot(); else if (k === 'l' && !S.started) { S.len = (S.len + 1) % 3; all(lobbyUI); } else if (k === 'n' && S.resume) { S.resume = null; localStorage.removeItem(KEY); for (const p of S.players) Object.assign(p, { score: 0, alive: true, bets: 0 }); all(lobbyUI); } });
-cv.addEventListener('pointerdown', (e) => { if (S.gate) { open(); return; } if (!(S.scene instanceof Lobby)) return; const r = cv.width / innerWidth, x = (e.clientX * r - ox) / sc, y = (e.clientY * r - oy) / sc; if (y > 780) { const p = S.players.find((q) => Math.abs(q.lx - x) < 60); if (p) { if (p.bot) S.players.splice(S.players.indexOf(p), 1); else net.kick(p.id); } } });
+addEventListener('keydown', (e) => { if (e.repeat) return; const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter') { e.preventDefault(); if (S.silent) loud(); else advance(); } else if (k === 'm') S.muted = A.mute(); else if (k === 'p') S.pause = !S.pause; else if (k === 'f') (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch?.(() => {}); else if (k === 'b' && !S.started) addBot(); else if (k === 'l' && !S.started) { S.len = (S.len + 1) % 3; all(lobbyUI); } else if (k === 'n' && S.resume) { S.resume = null; localStorage.removeItem(KEY); for (const p of S.players) Object.assign(p, { score: 0, alive: true, bets: 0 }); all(lobbyUI); } });
+cv.addEventListener('pointerdown', (e) => { if (S.gate) { open(); return; } if (S.silent) { loud(); return; } if (!(S.scene instanceof Lobby)) return; const r = cv.width / innerWidth, x = (e.clientX * r - ox) / sc, y = (e.clientY * r - oy) / sc; if (S.admin && x > PILL.x && x < PILL.x + PILL.w && y > PILL.y && y < PILL.y + PILL.h) { forget(); return; } if (y > 834) { const p = S.players.find((q) => Math.abs(q.lx - x) < 60); if (p) { if (p.bot) S.players.splice(S.players.indexOf(p), 1); else net.kick(p.id); } } });
 let mt; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mt); mt = setTimeout(() => document.body.classList.remove('mouse'), 1800); });
 
 async function boot() {
   let snap = null; try { snap = JSON.parse(localStorage.getItem(KEY)); if (snap && Date.now() - snap.at > 4 * 3600e3) snap = null; } catch { /* ignore */ }
   await Promise.all(['190px Shrikhand', '800 condensed 40px Archivo', '700 condensed 40px Archivo', '600 condensed 40px Archivo'].map((f) => document.fonts.load(f, 'Aé€')));
-  for (let i = 0; i < +(Q.get('bots') || 0); i++) addBot(); if (snap?.started && !Q.has('bots')) { Object.assign(S, { len: snap.len, out: snap.out, bag: snap.bag, first: snap.first, since: snap.since, per: snap.per, n0: snap.n0, revived: snap.revived, taught: snap.taught, resume: true }); for (const q of snap.players) Object.assign(addPlayer(q.id, q, q.bot), q); }
-  requestAnimationFrame(frame);
-  if (Q.has('offline')) S.code = '0000'; else { try { const { HostNet } = await import('./net-host.js'); net = new HostNet(H_); const wanted = snap?.code || Q.get('code'); S.code = await net.open(wanted); if (!S.resume) localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), code: S.code, started: false })); setInterval(() => { for (const p of S.players) if (!p.bot) { const c = net.connected(p.id); if (c !== p.connected) { p.connected = c; if (!c) p.inp = { x: 0, y: 0 }; } } }, 1500); S.hall = await net.hall(); } catch (e) { console.error(e); S.status = 'No connection to the shop. Check the wifi, then reload.'; } }
-  if (Q.has('auto')) { S.gate = false; }
+  for (let i = 0; i < +(Q.get('bots') || 0); i++) addBot(); if (snap?.started && !Q.has('bots')) { Object.assign(S, { len: snap.len, out: snap.out, bag: snap.bag, first: snap.first, since: snap.since, duels: snap.duels || [], per: snap.per, n0: snap.n0, revived: snap.revived, taught: snap.taught, resume: true }); for (const q of snap.players) Object.assign(addPlayer(q.id, q, q.bot), q); }
+  try { S.low = localStorage.getItem('lhf-low') === '1'; fit(); } catch { /* private mode */ } requestAnimationFrame(frame);
+  if (Q.has('offline')) S.code = '0000'; else { try { const { HostNet } = await import('./net-host.js'); net = new HostNet(H_); const wanted = snap?.code || Q.get('code'); S.code = await net.open(wanted); if (!S.resume) localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), code: S.code, started: false })); listen(); setInterval(() => { for (const p of S.players) if (!p.bot || p.auto) { const c = net.connected(p.id); if (c !== p.connected) { p.connected = c; if (!c) p.inp = { x: 0, y: 0 }; } } }, 1500); S.hall = await net.hall(); } catch (e) { console.error(e); S.status = 'No connection to the shop. Check the wifi, then reload.'; } }
+  if (Q.has('auto')) { S.gate = false; } try { if (sessionStorage.getItem('lhf-open')) { sessionStorage.removeItem('lhf-open'); open(true); } } catch { /* the gate stays */ }
   for (;;) { await run(() => new Lobby()); await tournament(); }
 }
 window.__lhf = { S, G, advance }; boot();

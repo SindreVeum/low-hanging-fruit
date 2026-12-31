@@ -23,6 +23,11 @@
             ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/meta/host').exists()"
           }
         },
+        "ctl": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/meta/host').exists()"
+          }
+        },
         "in": {
           "$uid": {
             ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/meta/host').exists()"

@@ -2,4 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Low Hanging Fruit</title><meta name="robots" content="noindex"><meta name="theme-color" content="#17695c">
 <link rel="icon" href="icon.svg"><link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/shrikhand.woff2"><link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/archivo.woff2">
 <link rel="stylesheet" href="css/fonts.css"><style>html,body{margin:0;height:100%;background:#0f4d44;overflow:hidden}canvas{display:block;width:100vw;height:100vh;cursor:none}body.mouse canvas{cursor:default}</style></head>
-<body><canvas id="c" role="img" aria-label="Low Hanging Fruit, main screen"></canvas><script type="module" src="js/tv.js"></script></body></html>
+<body><canvas id="c" role="img" aria-label="Low Hanging Fruit, main screen"></canvas><script>/* older browsers, mostly the ones inside TVs */
+if(!Array.prototype.at)Array.prototype.at=function(i){return this[i<0?this.length+i:i]};
+if(!String.prototype.replaceAll)String.prototype.replaceAll=function(a,b){return this.split(a).join(typeof b==='function'?b(a):b)};
+if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){r=[].concat(r===undefined?0:r);var m=Math.min(Math.abs(w),Math.abs(h))/2,a=r[0],b=r.length>1?r[1]:a,c=r.length>2?r[2]:a,d=r.length>3?r[3]:b;a=Math.min(a,m);b=Math.min(b,m);c=Math.min(c,m);d=Math.min(d,m);this.moveTo(x+a,y);this.arcTo(x+w,y,x+w,y+h,b);this.arcTo(x+w,y+h,x,y+h,c);this.arcTo(x,y+h,x,y,d);this.arcTo(x,y,x+w,y,a);this.closePath()};
+</script><script type="module" src="js/tv.js"></script></body></html>
