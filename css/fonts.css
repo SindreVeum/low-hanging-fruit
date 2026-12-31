@@ -1,0 +1,4 @@
+@font-face{font-family:Shrikhand;src:url(../fonts/shrikhand-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0;font-display:block}
+@font-face{font-family:Shrikhand;src:url(../fonts/shrikhand.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122;font-display:block}
+@font-face{font-family:Archivo;font-weight:400 900;font-stretch:62% 125%;src:url(../fonts/archivo-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0;font-display:block}
+@font-face{font-family:Archivo;font-weight:400 900;font-stretch:62% 125%;src:url(../fonts/archivo.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122;font-display:block}
