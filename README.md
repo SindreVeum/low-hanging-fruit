@@ -5,19 +5,25 @@ A New Year's Eve tournament for the living room. The TV runs the game, phones ar
 - TV: open `tv.html` on a laptop wired to the TV, click once, let people scan the code.
 - Phones: scan, pick a fruit, play. Nothing to install.
 
-Everyone plays a mini game, the two cheapest fruit fight a duel, the loser goes in the blender. Repeat until one is left.
-Blended players bet on duels and throw things. The best gambler gets one way back in. At midnight the game stops for the countdown.
+Everyone plays a mini game, the two cheapest fruit fight a best-of-three duel, the loser goes in the blender. Repeat until one is left.
+The first duel of the night starts with a lesson, and anyone new to duelling gets a warm-up where hits do not count.
+Everyone else bets on the duel. In groups of six or more, when three fruit are left, the blended player with the most right bets comes back, once. At midnight the game stops for the countdown.
 
 ## Keys on the TV
 
 | Key | Does |
 | --- | --- |
 | Space | start, skip an intro, carry on |
-| L | length: quick, normal, long |
+| L | length: how many mini games before every duel. Quick is 1, normal at least 2, long at least 3 |
 | B | add a bot (click a player in the lobby to remove them) |
 | P / M / F | pause, mute, full screen |
 
 If the TV page is refreshed it picks the tournament up again, and phones reconnect by themselves.
+
+## iPhones
+
+Pop Your Cork uses the motion sensor. Safari asks for it when you tap "Hop on the shelf", so say yes. The lobby has a shake test.
+If somebody said no, the game gives them a tap button instead. To be asked again: close Safari completely and scan the code again.
 
 ## How it stays in sync
 
