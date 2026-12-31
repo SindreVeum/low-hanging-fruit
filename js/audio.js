@@ -1,20 +1,15 @@
 // All sound is synthesised. Music is supermarket muzak that loses its composure as the night goes on.
-let ac, master, music, sfx, muted = false, mood = null, step = 0, nextT = 0, timer = null, noiseBuf, voice = null;
+let ac, master, music, sfx, muted = false, mood = null, step = 0, nextT = 0, timer = null, noiseBuf;
 export function unlock() {
   if (ac) { ac.resume(); return; }
   ac = new (window.AudioContext || window.webkitAudioContext)(); const comp = ac.createDynamicsCompressor();
   master = ac.createGain(); master.gain.value = 0.9; master.connect(comp).connect(ac.destination);
   music = ac.createGain(); music.gain.value = 0.34; music.connect(master); sfx = ac.createGain(); sfx.gain.value = 0.7; sfx.connect(master);
   noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  timer = setInterval(sched, 30); pickVoice(); if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = pickVoice;
+  timer = setInterval(sched, 30);
 }
 export const ready = () => !!ac && ac.state === "running";
-export function mute(v = !muted) { muted = v; if (master) master.gain.value = v ? 0 : 0.9; if (v) speechSynthesis?.cancel(); return muted; }
-function pickVoice() { const v = speechSynthesis?.getVoices?.() || []; voice = v.find((x) => /Daniel/.test(x.name) && /en.GB/i.test(x.lang)) || v.find((x) => /UK English Female/.test(x.name)) || v.find((x) => /en.GB/i.test(x.lang)) || v.find((x) => /^en/i.test(x.lang)) || null; }
-export function speak(s) {
-  if (muted || !ac || !('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(s.replace(/€(\d+)\.(\d+)/g, '$1 euro $2')); if (voice) u.voice = voice; u.lang = voice?.lang || 'en-GB'; u.rate = 1.04; u.pitch = 0.86;
-  u.onstart = () => music.gain.setTargetAtTime(0.13, ac.currentTime, 0.08); u.onend = u.onerror = () => music.gain.setTargetAtTime(0.34, ac.currentTime, 0.3); speechSynthesis.speak(u);
-}
+export function mute(v = !muted) { muted = v; if (master) master.gain.value = v ? 0 : 0.9; return muted; }
 function osc(type, f, t, d, v, o = {}) { const a = ac.createOscillator(), e = ac.createGain(); a.type = type; a.frequency.setValueAtTime(f, t); if (o.to) a.frequency.exponentialRampToValueAtTime(Math.max(20, o.to), t + (o.td || d)); e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(v, t + (o.a || 0.005)); e.gain.exponentialRampToValueAtTime(0.0001, t + d); let n = a; if (o.lp) { const l = ac.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = o.lp; l.Q.value = o.q || 1; a.connect(l); n = l; } n.connect(e).connect(o.out || sfx); a.start(t); a.stop(t + d + 0.05); }
 function noise(t, d, v, o = {}) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), e = ac.createGain(); s.buffer = noiseBuf; s.loop = true; f.type = o.type || 'bandpass'; f.frequency.setValueAtTime(o.f || 2000, t); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + d); f.Q.value = o.q || 0.8; e.gain.setValueAtTime(v, t); e.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(f).connect(e).connect(o.out || sfx); s.start(t, Math.random() * 0.5); s.stop(t + d + 0.05); }
 const S = {

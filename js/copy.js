@@ -1,4 +1,4 @@
-// Every line the shop tannoy can say. {n} = a player's name, {m} = another one.
+// Every line the shop shows along the bottom of the TV. Text only. {n} = a player's name, {m} = another one.
 export const LIKELY = [
   'text their ex before 00:05', 'wake up next to a kebab and call it a relationship', 'fake a phone call to get out of a date', 'use the wrong name at the worst possible moment',
   'own something that has to be explained at airport security', 'get a tattoo tonight and a laser quote tomorrow', 'send it to the wrong group chat', 'kiss someone at midnight purely for logistics',

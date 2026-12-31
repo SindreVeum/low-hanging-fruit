@@ -68,7 +68,6 @@ export function slice(g, x, y, r, on = true, col = '#ff8412') { // citrus slice 
   g.save(); g.translate(x, y); g.fillStyle = PAPER; g.beginPath(); g.arc(0, 0, r + 4, 0, TAU); g.fill(); g.fillStyle = on ? col : '#b9a9a0'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.fillStyle = PAPER; g.beginPath(); g.arc(0, 0, r * 0.84, 0, TAU); g.fill();
   g.fillStyle = on ? col : '#cfc2b8'; for (let i = 0; i < 8; i++) { g.save(); g.rotate(i * TAU / 8); g.beginPath(); g.moveTo(r * 0.16, r * 0.05); g.lineTo(r * 0.72, r * 0.05); g.arc(0, 0, r * 0.74, 0.08, TAU / 8 - 0.08); g.closePath(); g.fill(); g.restore(); } g.restore();
 }
-export function speaker(g, x, y, s) { g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = PAPER; g.beginPath(); g.moveTo(-14, -7); g.lineTo(-5, -7); g.lineTo(8, -17); g.lineTo(8, 17); g.lineTo(-5, 7); g.lineTo(-14, 7); g.fill(); g.strokeStyle = PAPER; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.arc(8, 0, 10, -0.8, 0.8); g.stroke(); g.beginPath(); g.arc(8, 0, 18, -0.8, 0.8); g.stroke(); g.restore(); }
 
 // ---------- juice, splats, confetti ----------
 export class FX {
